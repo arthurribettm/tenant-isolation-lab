@@ -1,5 +1,7 @@
 # tenant-isolation-lab
 
+[![CI](https://github.com/arthurribettm/tenant-isolation-lab/actions/workflows/ci.yml/badge.svg)](https://github.com/arthurribettm/tenant-isolation-lab/actions/workflows/ci.yml)
+
 A study project about testing **API permissions and tenant isolation**.
 It is a small API for two fictional bike workshops. All data and tokens are made up,
 and nobody uses it in production.
@@ -121,3 +123,12 @@ reports as an artifact.
 - Protect `internal_cost_cents` in the database too.
 - Check automatically that every table with `tenant_id` has RLS enabled.
 - Check that every registered route appears in the permission matrix.
+
+## How it was built
+
+Built with Claude Code as a study project. The permission matrix and the planted defects are there
+so the result can be checked by running it, not by trusting the author or the AI.
+
+## License
+
+[MIT](LICENSE)
