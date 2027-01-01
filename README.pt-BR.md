@@ -67,7 +67,13 @@ Os tokens seguem o formato `demo-<north|south>-<owner|mechanic|reception>`.
 por célula. Ela é escrita à mão, e não importada do código do servidor: se os testes lessem
 as regras do próprio servidor, uma regra errada ainda assim passaria.
 
+A suíte tem 97 testes. Ela verifica o isolamento nos dois sentidos entre `north` e `south`.
 Um registro de outro tenant retorna `404`, o mesmo que um registro que não existe.
+
+O teste da matriz aponta qualquer rota registrada que falte na tabela. Ele inclui as rotas HEAD automáticas.
+Os testes de validação rejeitam JSON malformado, patches vazios, preços negativos e status desconhecidos de ordens de serviço.
+Eles também verificam que excluir um cliente com bicicleta retorna `409`.
+Após cada recusa, os testes consultam os dados novamente e conferem que ficaram iguais.
 
 ## Onde olhar
 
@@ -95,6 +101,7 @@ Só funciona com `NODE_ENV=test`; fora disso, a aplicação se recusa a iniciar.
 | `rls-bypass` | a aplicação esquece o `SET LOCAL ROLE`, então as consultas rodam como superuser e veem todos os tenants | testes cross-tenant e de banco de dados |
 | `finance-leak` | o filtro de resposta deixa todos os papéis verem `internalCostCents` | testes financeiros e schemas estritos de resposta |
 | `reception-delete` | `reception` tem permissão para excluir | as linhas de "reception não pode excluir" da matriz |
+| `empty-patch-status` | um patch vazio retorna `422` em vez de `400` | o teste de validação do patch vazio |
 
 `npm run verify:defects` roda a suíte uma vez sem defeitos (precisa passar) e uma vez para cada
 defeito (precisa falhar na área esperada). Um crash ou erro de carregamento não conta como detecção.
@@ -114,7 +121,7 @@ os relatórios como artifact.
 - O PGlite tem uma única conexão. Nada aqui testa pools de conexão ou requisições simultâneas,
   que é onde uma configuração de tenant pode vazar entre requisições.
 - O campo financeiro é ocultado pela API, não por permissões de coluna no banco de dados.
-- Três defeitos plantados mostram que os testes conseguem falhar para esses bugs. Não provam que
+- Quatro defeitos plantados mostram que os testes conseguem falhar para esses bugs. Não provam que
   a suíte encontra todo bug de permissão.
 - Sem paginação, rate limiting, log de auditoria ou teste de carga.
 
@@ -124,7 +131,6 @@ os relatórios como artifact.
 - Adicionar um teste de concorrência misturando requisições dos dois tenants.
 - Proteger `internal_cost_cents` também no banco de dados.
 - Conferir automaticamente se toda tabela com `tenant_id` está com RLS habilitado.
-- Conferir se toda rota registrada aparece na matriz de permissões.
 
 ## Como foi construído
 

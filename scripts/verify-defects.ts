@@ -14,6 +14,7 @@ const expected: Record<Defect, string[]> = {
   'rls-bypass': ['tenant', 'rls'],
   'finance-leak': ['finance', 'work-orders'],
   'reception-delete': ['delete'],
+  'empty-patch-status': ['validation'],
 };
 
 interface Spec { title: string; ok: boolean; tags: string[] }

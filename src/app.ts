@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance, type FastifyRequest } from 'fastify';
+import Fastify, { type FastifyInstance, type FastifyRequest, type onRouteHookHandler } from 'fastify';
 import { createDatabase, withTenant } from './db.js';
 import { plantedDefect } from './defects.js';
 import { can, canSeeFinance, type Action, type Role } from './permissions.js';
@@ -17,10 +17,14 @@ class HttpError extends Error {
   }
 }
 
-export async function buildApp(env: NodeJS.ProcessEnv = process.env): Promise<FastifyInstance> {
+export async function buildApp(
+  env: NodeJS.ProcessEnv = process.env,
+  onRoute?: onRouteHookHandler,
+): Promise<FastifyInstance> {
   const defect = plantedDefect(env);
   const db = await createDatabase();
   const app = Fastify();
+  if (onRoute) app.addHook('onRoute', onRoute);
   app.addHook('onClose', async () => db.close());
 
   // Runs before the tenant is known, so this lookup uses the privileged connection.
@@ -54,7 +58,10 @@ export async function buildApp(env: NodeJS.ProcessEnv = process.env): Promise<Fa
     if (!canSeeFinance(user.role) && entries.some(([field]) => resource.financeFields.includes(field))) {
       throw new HttpError(403, 'Your role cannot write financial fields');
     }
-    if (entries.length === 0) throw new HttpError(400, 'Nothing to write');
+    if (entries.length === 0) {
+      const status = defect === 'empty-patch-status' ? 422 : 400;
+      throw new HttpError(status, 'Nothing to write');
+    }
     return entries.map(([field, value]) => [resource.columns[field]!, value]);
   }
 

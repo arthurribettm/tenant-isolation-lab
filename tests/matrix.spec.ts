@@ -1,6 +1,7 @@
 // Role x route table. Every row below becomes three tests, one per role.
 // This table is the specification; it is deliberately not imported from src/.
 import { z } from 'zod';
+import { buildApp } from '../src/app.js';
 import { test, expect, as, type Role } from './support/fixtures.js';
 import { createRecord, newBody, patchBody, schemaFor, seededId, type ResourcePath } from './support/data.js';
 
@@ -28,6 +29,19 @@ const matrix: [ResourcePath, Method, boolean, boolean, boolean][] = [
   ['work-orders', 'delete',   Y,    N,       N],
 ];
 
+const routeByMethod = {
+  list: { verbs: ['GET', 'HEAD'], suffix: '' },
+  get: { verbs: ['GET', 'HEAD'], suffix: '/:id' },
+  create: { verbs: ['POST'], suffix: '' },
+  update: { verbs: ['PATCH'], suffix: '/:id' },
+  delete: { verbs: ['DELETE'], suffix: '/:id' },
+} as const satisfies Record<Method, { verbs: readonly string[]; suffix: string }>;
+
+const matrixRoutes = matrix.flatMap(([resource, method]) => {
+  const { verbs, suffix } = routeByMethod[method];
+  return verbs.map((verb) => ({ verb, path: `/${resource}${suffix}` }));
+});
+
 const successStatus: Record<Method, number> = { list: 200, get: 200, create: 201, update: 200, delete: 204 };
 
 for (const [resource, method, owner, mechanic, reception] of matrix) {
@@ -42,20 +56,19 @@ for (const [resource, method, owner, mechanic, reception] of matrix) {
       const needsOwnRecord = method === 'update' || method === 'delete';
       const id = needsOwnRecord ? (await createRecord(request, resource, 'north')).id : seededId(resource, 'north');
 
-      const send = {
-        list: () => request.get(`/${resource}`, user),
-        get: () => request.get(`/${resource}/${id}`, user),
-        create: () => request.post(`/${resource}`, { ...user, data: newBody(resource, 'north') }),
-        update: () => request.patch(`/${resource}/${id}`, { ...user, data: patchBody[resource] }),
-        delete: () => request.delete(`/${resource}/${id}`, user),
-      }[method];
-      const response = await send();
+      const { verbs, suffix } = routeByMethod[method];
+      const data = method === 'create'
+        ? newBody(resource, 'north')
+        : method === 'update' ? patchBody[resource] : undefined;
+      const path = `/${resource}${suffix.replace(':id', id)}`;
+      for (const verb of verbs) {
+        const response = await request.fetch(path, { ...user, method: verb, data });
+        expect(response.status(), `${verb} ${path}`).toBe(allowed ? successStatus[method] : 403);
 
-      expect(response.status()).toBe(allowed ? successStatus[method] : 403);
-
-      if (allowed && method !== 'delete') {
-        const schema = schemaFor(resource, role);
-        (method === 'list' ? z.array(schema).nonempty() : schema).parse(await response.json());
+        if (allowed && verb !== 'HEAD' && method !== 'delete') {
+          const schema = schemaFor(resource, role);
+          (method === 'list' ? z.array(schema).nonempty() : schema).parse(await response.json());
+        }
       }
       if (!allowed && method === 'update') {
         // A 403 is not enough: check that nothing changed.
@@ -69,22 +82,34 @@ for (const [resource, method, owner, mechanic, reception] of matrix) {
   }
 }
 
-const routes: [string, 'get' | 'post' | 'patch' | 'delete'][] = (['customers', 'bikes', 'work-orders'] as const).flatMap(
-  (r) => [
-    [`/${r}`, 'get'],
-    [`/${r}/any`, 'get'],
-    [`/${r}`, 'post'],
-    [`/${r}/any`, 'patch'],
-    [`/${r}/any`, 'delete'],
-  ],
-);
+test('every registered route appears in the permission matrix', async () => {
+  const registered = new Set<string>();
+  const app = await buildApp({ ...process.env, NODE_ENV: 'test' }, ({ method, url }) => {
+    for (const verb of Array.isArray(method) ? method : [method]) {
+      registered.add(`${verb} ${url}`);
+    }
+  });
+  try {
+    await app.ready();
+  } finally {
+    await app.close();
+  }
+
+  const covered = new Set(matrixRoutes.map(({ verb, path }) => `${verb} ${path}`));
+  const missing = [...registered].filter((route) => !covered.has(route)).sort();
+  const stale = [...covered].filter((route) => !registered.has(route)).sort();
+
+  expect(missing, `Routes missing from the permission matrix: ${missing.join(', ')}`).toEqual([]);
+  expect(stale, `Matrix routes that are no longer registered: ${stale.join(', ')}`).toEqual([]);
+});
 
 test('every route rejects a missing or unknown token', async ({ request }) => {
-  for (const [path, method] of routes) {
+  for (const { verb, path } of matrixRoutes) {
+    const url = path.replace(':id', 'any');
     const attempts: Record<string, string>[] = [{}, { authorization: 'Bearer not-a-token' }];
     for (const headers of attempts) {
-      const response = await request[method](path, { headers });
-      expect(response.status(), `${method} ${path}`).toBe(401);
+      const response = await request.fetch(url, { method: verb, headers });
+      expect(response.status(), `${verb} ${url}`).toBe(401);
     }
   }
 });

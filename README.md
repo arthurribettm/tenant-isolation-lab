@@ -67,7 +67,13 @@ Tokens follow `demo-<north|south>-<owner|mechanic|reception>`.
 per cell. It is written by hand, not imported from the server code: if the tests read the
 server's own rules, a wrong rule would still pass.
 
+The suite has 97 tests. It checks isolation in both directions between `north` and `south`.
 Another tenant's record returns `404`, the same as a record that does not exist.
+
+The matrix test names any registered route missing from the table. It includes the automatic HEAD routes.
+Validation tests reject malformed JSON, empty patches, negative prices and unknown work order statuses.
+They also check that deleting a customer with a bike returns `409`.
+After each rejection, the tests read the data again and check that it stayed the same.
 
 ## Where to look
 
@@ -95,6 +101,7 @@ It only works with `NODE_ENV=test`; otherwise the app refuses to start.
 | `rls-bypass` | the app forgets `SET LOCAL ROLE`, so queries run as superuser and see every tenant | cross-tenant and database tests |
 | `finance-leak` | the response filter lets every role see `internalCostCents` | finance tests and strict response schemas |
 | `reception-delete` | reception is allowed to delete | the "reception cannot delete" rows of the matrix |
+| `empty-patch-status` | an empty patch returns `422` instead of `400` | the empty patch validation test |
 
 `npm run verify:defects` runs the suite once without defects (must pass) and once per defect
 (must fail in the expected area). A crash or a load error does not count as detection.
@@ -114,7 +121,7 @@ reports as an artifact.
 - PGlite has a single connection. Nothing here tests connection pools or concurrent requests,
   which is where a tenant setting can leak between requests.
 - The financial field is hidden by the API, not by database column permissions.
-- Three planted defects show that the tests can fail for those bugs. They do not show that
+- Four planted defects show that the tests can fail for those bugs. They do not show that
   the suite finds every permission bug.
 - No pagination, rate limiting, audit log or load testing.
 
@@ -124,7 +131,6 @@ reports as an artifact.
 - Add a concurrency test that mixes requests from both tenants.
 - Protect `internal_cost_cents` in the database too.
 - Check automatically that every table with `tenant_id` has RLS enabled.
-- Check that every registered route appears in the permission matrix.
 
 ## How it was built
 
